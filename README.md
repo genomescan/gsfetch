@@ -1,6 +1,12 @@
 # GSFetch
 
+<<<<<<< HEAD
 GSFetch is a command-line tool for downloading your project data from the GenomeScan Customer Portal. It downloads files in parallel, which makes transfers of large projects considerably faster than downloading through the browser.
+=======
+## NOTE: Official release date of the new portal is 2027-01-11. Before that date we cannot guarantee that this tool works properly
+
+GSFetch is a command-line tool designed to accelerate file downloads from the GenomeScan Customer Portal. It leverages multiprocessing to significantly improve download speeds and efficiency. Works on linux, windows and macOS. 
+>>>>>>> main
 
 Works on Linux, Windows and macOS.
 
