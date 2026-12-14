@@ -1,19 +1,17 @@
 import os
 
-GSFETCH_VERSION = "0.3.0"
+from gsfetch import __version__ as GSFETCH_VERSION
+
 CLIENT_VERSION = f"CLI_{GSFETCH_VERSION}"
 
-
-ALL_PROJECTS_API = "api/projects"
-LOGIN_URL = "login/"
-LOGGED_IN_URL = "login/logged-in"
-TWO_FACTOR_AUTH_URL = "login/two-factor"
-LIST_RECURSIVE = "api/projects/"
-LOGOUT_URL = "api/logout"
-HOST_URL = os.getenv("HOST_URL", "https://dev.portal.genomescan.nl/")
-VERIFY_FILES_URL = "api/downloads/"
-DOWNLOAD_FILE_URL = "api/downloads/verify/"
+HOST_URL = os.getenv("HOST_URL", "https://my.portal.genomescan.nl/")
+ALL_PROJECTS_API = "public_api/projects"
+LIST_FILES_URL = "public_api/downloads/list/"
+DOWNLOAD_URL = "public_api/downloads/"
+TOKEN_ENDPOINT = "o/token/"
 CA_BUNDLE = True
+
+DOWNLOAD_CHUNK_SIZE = 10
 
 
 LIST_EXAMPLE_MESSAGE = """
@@ -34,4 +32,15 @@ example usage:
   gsfetch download 100000 -o output                              Downloads all files of the project to the folder named output
   gsfetch download 100000 file file                              Downloads all the files separated by spaces
   gsfetch download 100000 directory file                         Downloads directory recursively and specific file
+"""
+CONFIGURE_EXAMPLE_MESSAGE = """
+example usage:
+  gsfetch configure                                              Ask for your client ID and secret, verify and store them
+  gsfetch configure --show                                       Show where the credentials for the host are stored
+  gsfetch configure --clear                                      Remove the stored credentials for the host
+  gsfetch --config ~/gsfetch.ini configure                       Use a custom config file location
+
+environment variables:
+  GSFETCH_CONFIG                                                 Path of the config file
+  GSFETCH_CLIENT_ID / GSFETCH_CLIENT_SECRET                      Credentials that override the config file (CI, HPC jobs)
 """

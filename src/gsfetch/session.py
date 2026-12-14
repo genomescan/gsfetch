@@ -1,0 +1,92 @@
+import datetime
+import sys
+
+import requests
+
+from gsfetch.helpers.constants import CA_BUNDLE
+from gsfetch.helpers.credentials import (
+    ENV_CLIENT_ID,
+    ENV_CLIENT_SECRET,
+    CredentialError,
+    Credentials,
+    CredentialStore,
+    configure_interactively,
+    request_token,
+)
+from gsfetch.helpers.print_functions import print_error, print_info
+from gsfetch.options import UserInput
+
+TOKEN_EXPIRY_MARGIN_SECONDS = 60
+
+
+class Session:
+    def __init__(self, user_input: UserInput) -> None:
+        self._user_input = user_input
+        self._host: str = user_input.host.rstrip("/")
+        self.token: str | None = None
+        self.expire_time: datetime.datetime | None = None
+        self._credentials: Credentials = self._load_credentials()
+        self._create_token()
+
+    def _load_credentials(self) -> Credentials:
+        store = CredentialStore(self._user_input.config_path, self._host)
+        try:
+            credentials = store.load()
+            if credentials is not None:
+                return credentials
+            if not sys.stdin.isatty():
+                raise CredentialError(
+                    f"No credentials configured for {self._host}. Run 'gsfetch configure' "
+                    f"or set {ENV_CLIENT_ID} and {ENV_CLIENT_SECRET}."
+                )
+            print_info(f"No credentials found for {self._host}, let's set them up.")
+            return configure_interactively(store)
+        except CredentialError as e:
+            print_error(str(e))
+            sys.exit(1)
+
+    def _create_token(self) -> None:
+        try:
+            token_data = request_token(self._host, self._credentials)
+        except CredentialError as e:
+            print_error(str(e))
+            sys.exit(1)
+        self.token = token_data["access_token"]
+        lifetime = max(int(token_data["expires_in"]) - TOKEN_EXPIRY_MARGIN_SECONDS, 0)
+        self.expire_time = datetime.datetime.now() + datetime.timedelta(
+            seconds=lifetime
+        )
+
+    def _ensure_token(self) -> None:
+        if (
+            self.token is None
+            or self.expire_time is None
+            or datetime.datetime.now() >= self.expire_time
+        ):
+            self._create_token()
+
+    def _bearer_header(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def get(
+        self,
+        endpoint: str,
+        timeout: int = 30,
+        headers: dict[str, str] | None = None,
+        **kwargs,
+    ) -> requests.Response:
+        self._ensure_token()
+        headers = {**(headers or {}), **self._bearer_header()}
+        response = requests.get(
+            f"{self._host}/{endpoint.lstrip('/')}",
+            headers=headers,
+            verify=CA_BUNDLE,
+            timeout=timeout,
+            **kwargs,
+        )
+        if not response.ok:
+            print_error(
+                f"Failed to make request to {endpoint} with message: {response.text}"
+            )
+            sys.exit(1)
+        return response
