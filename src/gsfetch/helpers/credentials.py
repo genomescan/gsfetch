@@ -9,14 +9,12 @@ from typing import Any
 
 import requests
 
-from gsfetch.helpers.constants import CA_BUNDLE, TOKEN_ENDPOINT
+from gsfetch.helpers.constants import API_CREDENTIALS_PAGE, CA_BUNDLE, TOKEN_ENDPOINT
 from gsfetch.helpers.print_functions import print_info
 
 ENV_CONFIG = "GSFETCH_CONFIG"
 ENV_CLIENT_ID = "GSFETCH_CLIENT_ID"
 ENV_CLIENT_SECRET = "GSFETCH_CLIENT_SECRET"
-STORAGE_AUTO = "auto"
-API_CREDENTIALS_PAGE = "users/api-credentials"
 
 
 class CredentialError(Exception):
@@ -150,7 +148,7 @@ def request_token(host: str, credentials: Credentials) -> dict[str, Any]:
         and _oauth_error(response) == "invalid_client"
     ):
         raise CredentialError(
-            f"The client ID or secret from {credentials.source} was rejected. It may have been revoked; "
+            f"The client ID or secret from {credentials.source} was rejected. It may have been revoked or expired, "
             f"create a new one at {host.rstrip('/')}/{API_CREDENTIALS_PAGE} and run 'gsfetch configure'."
         )
     if not response.ok:

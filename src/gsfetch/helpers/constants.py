@@ -9,6 +9,7 @@ ALL_PROJECTS_API = "public_api/projects"
 LIST_FILES_URL = "public_api/downloads/list/"
 DOWNLOAD_URL = "public_api/downloads/"
 TOKEN_ENDPOINT = "o/token/"
+API_CREDENTIALS_PAGE = "users/api-credentials"
 CA_BUNDLE = True
 
 DOWNLOAD_CHUNK_SIZE = 10

@@ -10,8 +10,8 @@ import pytest
 import requests
 
 from gsfetch.helpers import credentials
+from gsfetch.helpers.constants import API_CREDENTIALS_PAGE
 from gsfetch.helpers.credentials import (
-    API_CREDENTIALS_PAGE,
     ENV_CLIENT_ID,
     ENV_CLIENT_SECRET,
     ENV_CONFIG,
