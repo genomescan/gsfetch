@@ -45,3 +45,6 @@ where = ["src"]
 
 [tool.setuptools.dynamic]
 version = {attr = "gsfetch.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

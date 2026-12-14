@@ -1,5 +1,5 @@
-import multiprocessing
 import os
+import queue
 import sys
 import time
 from collections import namedtuple
@@ -158,7 +158,7 @@ class Downloader:
             # communicate with active processes
             try:
                 status: tuple[int, int, bool] = self.queue.get(timeout=30)
-            except multiprocessing.TimeoutError:
+            except queue.Empty:
                 print_warning(
                     "No reply for a long time from any of the download processes. Retrying..."
                 )
@@ -173,7 +173,10 @@ class Downloader:
                 current_processes_amount -= 1
                 finished_nr_processes += 1
 
-            rate = downloaded_bytes // (time.time() - start)
+            if (time.time() - start) == 0:
+                rate = 0
+            else:
+                rate = downloaded_bytes // (time.time() - start)
             self._print_progress(
                 downloaded_bytes, total_sum, rate, active_downloads, download_lst
             )
@@ -199,6 +202,8 @@ class Downloader:
             estimated_time_of_arrival = human_readable_eta(
                 (total_sum - downloaded_bytes) / rate
             )
+        if total_sum == 0:
+            total_sum = 1
         lines = [
             f"{round(downloaded_bytes / total_sum * 100)}% Downloading {size_of_metric_fmt(downloaded_bytes)} "
             f"of {size_of_metric_fmt(total_sum)} {size_of_metric_fmt(rate)}/sec ETA: {estimated_time_of_arrival}"

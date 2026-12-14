@@ -213,7 +213,7 @@ class UserInput:
         paths: list[str] = args.TARGET
         for index, path in enumerate(paths):
             cleaned_path = path.replace("\\", "/").strip("/")
-            if not cleaned_path.startswith(self.project):
+            if not cleaned_path.startswith(f"{self.project}/"):
                 cleaned_path = f"{self.project}/{cleaned_path}"
             paths[index] = cleaned_path
         self.download_paths = paths
