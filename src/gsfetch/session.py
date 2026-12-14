@@ -25,6 +25,7 @@ class Session:
         self._host: str = user_input.host.rstrip("/")
         self.token: str | None = None
         self.expire_time: datetime.datetime | None = None
+        self._session = requests.Session()
         self._credentials: Credentials = self._load_credentials()
         self._create_token()
 
@@ -77,8 +78,8 @@ class Session:
     ) -> requests.Response:
         self._ensure_token()
         headers = {**(headers or {}), **self._bearer_header()}
-        response = requests.get(
-            f"{self._host}/{endpoint.lstrip('/')}",
+        response = self._session.get(
+            f"{self._host.rstrip('/')}/{endpoint.lstrip('/')}",
             headers=headers,
             verify=CA_BUNDLE,
             timeout=timeout,
