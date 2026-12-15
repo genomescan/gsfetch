@@ -1,14 +1,8 @@
 # GSFetch
 
-<<<<<<< HEAD
-GSFetch is a command-line tool for downloading your project data from the GenomeScan Customer Portal. It downloads files in parallel, which makes transfers of large projects considerably faster than downloading through the browser.
-=======
+GSFetch is a command-line tool designed to accelerate file downloads from the GenomeScan Customer Portal. It downloads files in parallel to significantly improve download speeds and efficiency. Works on Linux, Windows and macOS.
+
 ## NOTE: Official release date of the new portal is 2027-01-11. Before that date we cannot guarantee that this tool works properly
-
-GSFetch is a command-line tool designed to accelerate file downloads from the GenomeScan Customer Portal. It leverages multiprocessing to significantly improve download speeds and efficiency. Works on linux, windows and macOS. 
->>>>>>> main
-
-Works on Linux, Windows and macOS.
 
 ## Contents
 
@@ -17,7 +11,7 @@ Works on Linux, Windows and macOS.
   - [Option 2: pip](#option-2-pip)
   - [Option 3: From source](#option-3-from-source)
 - [Quick start](#quick-start)
-  - [Logging in](#logging-in)
+  - [`configure`: set up your API credentials](#configure-set-up-your-api-credentials)
   - [`list`: browse your projects and files](#list-browse-your-projects-and-files)
   - [`download`: download files](#download-download-files)
   - [General options](#general-options)
@@ -68,7 +62,7 @@ git clone https://github.com/genomescan/gsfetch.git
 cd gsfetch
 python3 -m venv env
 source env/bin/activate
-pip install -r requirements.txt
+pip install -e .
 ```
 
 **Windows**
@@ -78,36 +72,65 @@ git clone https://github.com/genomescan/gsfetch.git
 cd gsfetch
 python -m venv env
 env\Scripts\activate
-pip install -r requirements.txt
+pip install -e .
 ```
 
-When running from source, use `python main.py` wherever this README says `gsfetch`, for example:
-
-```bash
-python main.py list 100000
-```
+After installation the `gsfetch` command is available while the virtual environment is active, just like with pip. You can also run it as `python -m gsfetch`.
 
 ## Quick start
 
 The examples below use project `100000`. Replace it with your own project code.
 
-GSFetch has two subcommands:
+GSFetch has three subcommands:
 
 | Subcommand | What it does |
 | --- | --- |
+| `configure` | Store the API credentials GSFetch uses to log in |
 | `list` | Show your projects, or the files inside a project |
 | `download` | Download a whole project, a directory, or specific files |
 
 Every subcommand has its own help page, for example `gsfetch list -h`.
 
-### Logging in
+### `configure`: set up your API credentials
 
-The first time you run a command, GSFetch asks you to log in:
+GSFetch logs in with an **API client ID and secret**, not with your email and password. You only have to set this up once per computer.
 
-1. Enter the **email** and **password** of your Customer Portal account.
-2. You receive a **token** by email. Enter it when GSFetch asks for it.
+**1. Create an API secret in the Customer Portal**
 
-Your session is saved in `.gs_cookies.txt` in your home directory, so you don't have to log in again every time. To log out, see [General options](#general-options).
+Log in to the Customer Portal and go to [API credentials](https://my.portal.genomescan.nl/users/api-credentials). Create a new secret and keep the page open: you need both the **client ID** and the **client secret**.
+
+Treat the client secret like a password. Anyone who has it can download your data.
+
+**2. Store the credentials in GSFetch**
+
+```bash
+gsfetch configure
+```
+
+GSFetch asks for the client ID and the client secret. The secret is not shown while you type or paste it.
+
+```
+Create an API secret at https://my.portal.genomescan.nl/users/api-credentials and enter it below.
+Client ID: AbC123...
+Client secret (input hidden):
+Credentials verified and saved in /home/you/.config/gsfetch/config.ini.
+```
+
+GSFetch first checks the credentials with the portal and only saves them if they are accepted. If you skip this step, GSFetch starts the same setup automatically the first time you run `list` or `download`.
+
+**Check or remove your credentials**
+
+```bash
+gsfetch configure --show     # show the config file location and the client ID, never the secret
+gsfetch configure --clear    # remove the stored credentials for this portal
+```
+
+To replace your credentials, for example after revoking a secret in the portal, simply run `gsfetch configure` again.
+
+| Option | Description |
+| --- | --- |
+| `--show` | Show where the credentials are stored and which client ID is used. The secret is never printed. |
+| `--clear` | Remove the stored credentials for the current host. |
 
 ### `list`: browse your projects and files
 
@@ -177,7 +200,7 @@ gsfetch download 100000 Raw_data/sample1_R1.fastq.gz
 gsfetch download 100000 Raw_data Reports/summary.pdf
 ```
 
-When you name specific files or directories, GSFetch first shows what it is about to download and asks you to confirm with `y`.
+GSFetch shows how many files it found and then starts downloading, with a progress overview per file.
 
 Tip: run `gsfetch list 100000` first to see the exact paths you can pass to `download`.
 
@@ -197,14 +220,14 @@ These options go **before** the subcommand, or are used on their own:
 | --- | --- |
 | `-h`, `--help` | Show the help page. |
 | `-v`, `--version` | Show the GSFetch version. |
-| `-c`, `--clear-cookies` | Log out and remove your saved session. |
+| `-c`, `--config` | Use a different config file for your credentials. See [Where your credentials are stored](#where-your-credentials-are-stored). |
 | `-H`, `--host` | Use a different portal URL (normally not needed). |
 
 ```bash
 gsfetch --version
-gsfetch -c
+gsfetch --config ~/gsfetch.ini list
 ```
 
 ## Getting help
 
-- Run `gsfetch --help`, `gsfetch list -h` or `gsfetch download -h` for all options.
+- Run `gsfetch --help`, `gsfetch configure -h`, `gsfetch list -h` or `gsfetch download -h` for all options.

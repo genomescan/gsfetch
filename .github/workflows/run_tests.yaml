@@ -2,11 +2,10 @@ name: gscli test runner
 
 # trigger the test workflow
 on:
-  pull_request:
-    branches:
-      - master
-      - develop
   push:
+    branches:
+      - '**'
+
 jobs:
   run-flake8: # running flake8 --> both are separated now
     runs-on: ubuntu-latest
@@ -41,8 +40,8 @@ jobs:
       - name: Install requirements
         run: |
           source venv/bin/activate
-          pip install -r requirements.txt
+          pip install -e . pytest requests-mock
       - name: Run Test # running tests
         run: |
           source venv/bin/activate
-          python -m unittest discover -s ./tests -p 'test*.py'
+          python -m pytest -v
