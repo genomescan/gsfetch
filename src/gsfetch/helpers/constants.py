@@ -6,8 +6,8 @@ CLIENT_VERSION = f"CLI_{GSFETCH_VERSION}"
 
 HOST_URL = os.getenv("HOST_URL", "https://my.portal.genomescan.nl/")
 ALL_PROJECTS_API = "public_api/projects"
-LIST_FILES_URL = "public_api/downloads/list/"
-DOWNLOAD_URL = "public_api/downloads/"
+LIST_FILES_URL = "public_api/list"
+DOWNLOAD_URL = "public_api/download"
 TOKEN_ENDPOINT = "o/token/"
 API_CREDENTIALS_PAGE = "users/api-credentials"
 CA_BUNDLE = True

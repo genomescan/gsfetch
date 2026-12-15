@@ -35,9 +35,11 @@ def get_listing(user_input: UserInput, session: Session) -> None:
     """
     recursive_str = "true" if user_input.recursive else "false"
     response = session.get(
-        f"{LIST_FILES_URL}{user_input.project}/{recursive_str}",
+        LIST_FILES_URL,
         params={
-            "paths": Path(f"{user_input.project}/{user_input.list_dir}").as_posix()
+            "paths": Path(f"{user_input.project}/{user_input.list_dir}").as_posix(),
+            "recursive": recursive_str,
+            "projectcode": user_input.project,
         },
     )
     try:

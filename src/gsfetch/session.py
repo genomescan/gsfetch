@@ -1,9 +1,10 @@
 import datetime
 import sys
+from typing import Any
 
 import requests
 
-from gsfetch.helpers.constants import CA_BUNDLE
+from gsfetch.helpers.constants import CA_BUNDLE, CLIENT_VERSION
 from gsfetch.helpers.credentials import (
     ENV_CLIENT_ID,
     ENV_CLIENT_SECRET,
@@ -25,7 +26,6 @@ class Session:
         self._host: str = user_input.host.rstrip("/")
         self.token: str | None = None
         self.expire_time: datetime.datetime | None = None
-        self._session = requests.Session()
         self._credentials: Credentials = self._load_credentials()
         self._create_token()
 
@@ -73,16 +73,19 @@ class Session:
         self,
         endpoint: str,
         timeout: int = 30,
-        headers: dict[str, str] | None = None,
+        headers: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
         **kwargs,
     ) -> requests.Response:
         self._ensure_token()
         headers = {**(headers or {}), **self._bearer_header()}
-        response = self._session.get(
+        params = {**(params or {}), **{"version": CLIENT_VERSION}}
+        response = requests.get(
             f"{self._host.rstrip('/')}/{endpoint.lstrip('/')}",
             headers=headers,
             verify=CA_BUNDLE,
             timeout=timeout,
+            params=params,
             **kwargs,
         )
         if not response.ok:

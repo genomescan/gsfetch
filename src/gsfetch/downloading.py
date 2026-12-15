@@ -7,12 +7,7 @@ from multiprocessing import Process, Queue
 from pathlib import Path
 from typing import Any, Dict, List
 
-from gsfetch.helpers.constants import (
-    CLIENT_VERSION,
-    DOWNLOAD_CHUNK_SIZE,
-    DOWNLOAD_URL,
-    LIST_FILES_URL,
-)
+from gsfetch.helpers.constants import DOWNLOAD_CHUNK_SIZE, DOWNLOAD_URL, LIST_FILES_URL
 from gsfetch.helpers.print_functions import print_error, print_info, print_warning
 from gsfetch.helpers.utils import human_readable_eta, size_of_metric_fmt
 from gsfetch.options import UserInput
@@ -45,8 +40,12 @@ class Downloader:
         """
         recursive_str = "true" if self._user_input.recursive else "false"
         response = self._session.get(
-            f"{LIST_FILES_URL}{self._user_input.project}/{recursive_str}",
-            params={"paths": ";".join(self._user_input.download_paths)},
+            LIST_FILES_URL,
+            params={
+                "paths": ";".join(self._user_input.download_paths),
+                "recursive": recursive_str,
+                "projectcode": self._user_input.project,
+            },
         )
 
         found_files = response.json()["data"]
@@ -66,11 +65,11 @@ class Downloader:
             local_path = Path(file["path"])
             # strip the project that will always be there
             local_path = Path(*local_path.parts[1:])
-            url = DOWNLOAD_URL + self._user_input.project
+            url = DOWNLOAD_URL
             params = {
                 "project": self._user_input.project,
                 "file": file["path"],
-                "version": CLIENT_VERSION,
+                "projectcode": self._user_input.project,
             }
             download_list.append(
                 DownloadFile(
@@ -100,7 +99,7 @@ class Downloader:
         max_process_amount = int(self._user_input.threads)
         total_nr_processes = len(download_lst)
         finished_nr_processes = 0
-        failed_nr_processes = 0
+        failed_files = []
         current_process_index = 0
         downloaded_bytes = 0
         processes = []
@@ -137,14 +136,11 @@ class Downloader:
 
             if finished_nr_processes >= total_nr_processes:
                 self._clear_progress()
-                print_info(
-                    "Downloading complete."
-                    + _finished_message(total_nr_processes, failed_nr_processes)
-                )
+                _finished_message(total_nr_processes, failed_files)
                 break
 
             # purge dead processes
-            for process in started:
+            for index, process in enumerate(started):
                 if not process.is_alive():
                     # if its None we assume a normal process closure
                     if process.exitcode != 0:
@@ -152,7 +148,7 @@ class Downloader:
                         process.close()
                         started.remove(process)
                         finished_nr_processes += 1
-                        failed_nr_processes += 1
+                        failed_files.append(download_lst[index])
                         current_processes_amount -= 1
 
             # communicate with active processes
@@ -183,10 +179,7 @@ class Downloader:
 
             if finished_nr_processes >= total_nr_processes:
                 self._clear_progress()
-                print_info(
-                    "Downloading complete."
-                    + _finished_message(total_nr_processes, failed_nr_processes)
-                )
+                _finished_message(total_nr_processes, failed_files)
                 break
 
     def _print_progress(
@@ -245,5 +238,12 @@ class Downloader:
         self.queue.put([index, 0, True])
 
 
-def _finished_message(total_process, failed_nr):
-    return f" {total_process - failed_nr}/{total_process} succeeded. {failed_nr} have failed"
+def _finished_message(total_process, failed_files):
+    print_info(
+        f"{total_process - len(failed_files)}/{total_process} succeeded. {len(failed_files)} have failed"
+    )
+    if not failed_files:
+        return
+    print_error("The following files failed to download:")
+    for download_def in failed_files:
+        print_error(f"  {download_def.parameters['file']}")
