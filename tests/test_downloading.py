@@ -9,14 +9,15 @@ import pytest
 
 from gsfetch import downloading
 from gsfetch.downloading import Downloader, DownloadFile, _finished_message
-from gsfetch.helpers.constants import CLIENT_VERSION
+from gsfetch.helpers.constants import CLIENT_VERSION, DOWNLOAD_URL, LIST_FILES_URL
 from gsfetch.options import UserInput
 from gsfetch.session import Session
 
 from .conftest import HOST, PROJECT, InlineProcess, file_entry, query_of
 
-LIST_URL = f"{HOST}/public_api/downloads/list/{PROJECT}"
-DOWNLOAD_URL = f"{HOST}/public_api/downloads/{PROJECT}"
+LIST_ENDPOINT = f"{HOST}/{LIST_FILES_URL}"
+DOWNLOAD_ENDPOINT = f"{HOST}/{DOWNLOAD_URL}"
+FAILED_HEADER = "The following files failed to download:"
 
 CONTENTS: dict[str, bytes] = {
     f"{PROJECT}/a.txt": b"a" * 25,
@@ -66,6 +67,10 @@ def entries_for(*paths: str) -> list[dict[str, Any]]:
     ]
 
 
+def mock_listing(requests_mock: Any, *paths: str) -> Any:
+    return requests_mock.get(LIST_ENDPOINT, json={"data": entries_for(*paths)})
+
+
 def drain(q: Any) -> list[list[Any]]:
     messages = []
     while True:
@@ -90,16 +95,36 @@ def downloader(user_input: UserInput, session: Session) -> Downloader:
 
 @pytest.fixture
 def download_endpoint(requests_mock: Any) -> Any:
-    return requests_mock.get(DOWNLOAD_URL, content=serve_contents)
+    return requests_mock.get(DOWNLOAD_ENDPOINT, content=serve_contents)
 
 
 def definition(downloader: Downloader, path: str) -> DownloadFile:
     return downloader._generate_download_definitions(entries_for(path))[0]
 
 
-def test_finished_message() -> None:
-    assert _finished_message(3, 1) == " 2/3 succeeded. 1 have failed"
-    assert _finished_message(2, 0) == " 2/2 succeeded. 0 have failed"
+def test_finished_message_without_failures(
+    read_output: Callable[[], str],
+) -> None:
+    assert _finished_message(2, []) is None
+    output = read_output()
+    assert "2/2 succeeded. 0 have failed" in output
+    assert FAILED_HEADER not in output
+
+
+def test_finished_message_lists_failed_files(
+    downloader: Downloader, read_output: Callable[[], str]
+) -> None:
+    failed = [
+        definition(downloader, f"{PROJECT}/a.txt"),
+        definition(downloader, f"{PROJECT}/dir/c.txt"),
+    ]
+    _finished_message(3, failed)
+    assert read_output().splitlines() == [
+        "1/3 succeeded. 2 have failed",
+        FAILED_HEADER,
+        f"  {PROJECT}/a.txt",
+        f"  {PROJECT}/dir/c.txt",
+    ]
 
 
 def test_prepare_download(
@@ -109,11 +134,14 @@ def test_prepare_download(
     read_output: Callable[[], str],
 ) -> None:
     files = entries_for(f"{PROJECT}/a.txt", f"{PROJECT}/dir/c.txt")
-    endpoint = requests_mock.get(f"{LIST_URL}/true", json={"data": files})
+    endpoint = requests_mock.get(LIST_ENDPOINT, json={"data": files})
     user_input.download_paths = [f"{PROJECT}/a.txt", f"{PROJECT}/dir"]
     assert downloader._prepare_download() == files
     assert query_of(endpoint.last_request) == {
-        "paths": [f"{PROJECT}/a.txt;{PROJECT}/dir"]
+        "paths": [f"{PROJECT}/a.txt;{PROJECT}/dir"],
+        "recursive": ["true"],
+        "projectcode": [PROJECT],
+        "version": [CLIENT_VERSION],
     }
     assert "Found 2 files to download" in read_output()
 
@@ -121,28 +149,25 @@ def test_prepare_download(
 def test_prepare_download_non_recursive(
     downloader: Downloader, user_input: UserInput, requests_mock: Any
 ) -> None:
-    endpoint = requests_mock.get(
-        f"{LIST_URL}/false", json={"data": entries_for(f"{PROJECT}/a.txt")}
-    )
+    endpoint = mock_listing(requests_mock, f"{PROJECT}/a.txt")
     user_input.recursive = False
     downloader._prepare_download()
     assert endpoint.call_count == 1
+    assert query_of(endpoint.last_request)["recursive"] == ["false"]
 
 
 def test_prepare_download_everything(
     downloader: Downloader, requests_mock: Any
 ) -> None:
-    endpoint = requests_mock.get(
-        f"{LIST_URL}/true", json={"data": entries_for(f"{PROJECT}/a.txt")}
-    )
+    endpoint = mock_listing(requests_mock, f"{PROJECT}/a.txt")
     downloader._prepare_download()
-    assert query_of(endpoint.last_request) == {"paths": [""]}
+    assert query_of(endpoint.last_request)["paths"] == [""]
 
 
 def test_prepare_download_nothing_found(
     downloader: Downloader, requests_mock: Any, read_output: Callable[[], str]
 ) -> None:
-    requests_mock.get(f"{LIST_URL}/true", json={"data": []})
+    requests_mock.get(LIST_ENDPOINT, json={"data": []})
     with pytest.raises(SystemExit) as exc:
         downloader._prepare_download()
     assert exc.value.code == 1
@@ -158,21 +183,21 @@ def test_generate_download_definitions(
     ]
     assert downloader._generate_download_definitions(files) == [
         DownloadFile(
-            url=f"public_api/downloads/{PROJECT}",
+            url=DOWNLOAD_URL,
             parameters={
                 "project": PROJECT,
                 "file": f"{PROJECT}/a.txt",
-                "version": CLIENT_VERSION,
+                "projectcode": PROJECT,
             },
             byte_size=25,
             destination=user_input.output_folder / "a.txt",
         ),
         DownloadFile(
-            url=f"public_api/downloads/{PROJECT}",
+            url=DOWNLOAD_URL,
             parameters={
                 "project": PROJECT,
                 "file": f"{PROJECT}/dir/sub/d.txt",
-                "version": CLIENT_VERSION,
+                "projectcode": PROJECT,
             },
             byte_size=13,
             destination=user_input.output_folder / "dir" / "sub" / "d.txt",
@@ -228,6 +253,7 @@ def test_download_single_process_request(
     assert query_of(request) == {
         "project": [PROJECT],
         "file": [f"{PROJECT}/a.txt"],
+        "projectcode": [PROJECT],
         "version": [CLIENT_VERSION],
     }
 
@@ -247,7 +273,7 @@ def test_download_single_process_overwrites(
 def test_download_single_process_empty_file(
     downloader: Downloader, user_input: UserInput, requests_mock: Any
 ) -> None:
-    requests_mock.get(DOWNLOAD_URL, content=b"")
+    requests_mock.get(DOWNLOAD_ENDPOINT, content=b"")
     user_input.output_folder.mkdir()
     download_def = definition(downloader, f"{PROJECT}/a.txt")
     downloader._download_single_process(index=0, download_def=download_def)
@@ -328,7 +354,7 @@ def test_clear_progress(
 
 
 @pytest.mark.parametrize("threads", [1, 2, 5])
-def test_run_downloads_everything(
+def test_run_downloads_all_files(
     downloader: Downloader,
     user_input: UserInput,
     requests_mock: Any,
@@ -336,8 +362,7 @@ def test_run_downloads_everything(
     read_output: Callable[[], str],
     threads: int,
 ) -> None:
-    paths = list(CONTENTS)
-    requests_mock.get(f"{LIST_URL}/true", json={"data": entries_for(*paths)})
+    mock_listing(requests_mock, *CONTENTS)
     user_input.threads = threads
     downloader.run()
     for path, content in CONTENTS.items():
@@ -347,7 +372,8 @@ def test_run_downloads_everything(
     assert download_endpoint.call_count == 3
     output = read_output()
     assert "Found 3 files to download" in output
-    assert "Downloading complete. 3/3 succeeded. 0 have failed" in output
+    assert "3/3 succeeded. 0 have failed" in output
+    assert FAILED_HEADER not in output
 
 
 def test_run_starts_one_process_per_file(
@@ -357,7 +383,7 @@ def test_run_starts_one_process_per_file(
     download_endpoint: Any,
 ) -> None:
     paths = list(CONTENTS)
-    requests_mock.get(f"{LIST_URL}/true", json={"data": entries_for(*paths)})
+    mock_listing(requests_mock, *paths)
     downloader.run()
     assert [p.kwargs["index"] for p in InlineProcess.created] == [0, 1, 2]
     assert [
@@ -376,14 +402,28 @@ def test_run_reports_failed_downloads(
     order: tuple[str, str],
 ) -> None:
     named = {"good": f"{PROJECT}/a.txt", "bad": f"{PROJECT}/missing.txt"}
-    requests_mock.get(
-        f"{LIST_URL}/true", json={"data": entries_for(*(named[o] for o in order))}
-    )
+    mock_listing(requests_mock, *(named[o] for o in order))
     downloader.run()
     assert (user_input.output_folder / "a.txt").read_bytes() == CONTENTS[
         f"{PROJECT}/a.txt"
     ]
-    assert "Downloading complete. 1/2 succeeded. 1 have failed" in read_output()
+    output = read_output()
+    assert "1/2 succeeded. 1 have failed" in output
+    assert output.splitlines()[-2:] == [FAILED_HEADER, f"  {PROJECT}/missing.txt"]
+    assert f"  {PROJECT}/a.txt" not in output
+
+
+def test_run_closes_failed_processes(
+    downloader: Downloader,
+    requests_mock: Any,
+    download_endpoint: Any,
+) -> None:
+    mock_listing(requests_mock, f"{PROJECT}/missing.txt", f"{PROJECT}/a.txt")
+    downloader.run()
+    assert [(p.exitcode, p.closed) for p in InlineProcess.created] == [
+        (1, True),
+        (0, False),
+    ]
 
 
 def test_download_parallel_survives_silence(
@@ -396,7 +436,7 @@ def test_download_parallel_survives_silence(
     downloader._download_parallel([definition(downloader, f"{PROJECT}/a.txt")])
     output = read_output()
     assert "No reply for a long time" in output
-    assert "Downloading complete. 1/1 succeeded. 0 have failed" in output
+    assert "1/1 succeeded. 0 have failed" in output
 
 
 def test_download_parallel_zero_elapsed_time(

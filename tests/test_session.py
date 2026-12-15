@@ -4,15 +4,17 @@ import pickle
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 
 from gsfetch import session as session_module
+from gsfetch.helpers.constants import CLIENT_VERSION
 from gsfetch.helpers.credentials import ENV_CLIENT_ID, Credentials
 from gsfetch.options import UserInput
 from gsfetch.session import TOKEN_EXPIRY_MARGIN_SECONDS, Session
 
-from .conftest import HOST, TOKEN_URL
+from .conftest import HOST, TOKEN_URL, query_of
 
 
 class TtyStdin(io.StringIO):
@@ -152,7 +154,16 @@ def test_get_passes_params_and_timeout(session: Session, requests_mock: Any) -> 
     endpoint = requests_mock.get(f"{HOST}/x", json={})
     session.get("x", timeout=5, params={"paths": "a;b"})
     assert endpoint.last_request.timeout == 5
-    assert endpoint.last_request.url == f"{HOST}/x?paths=a%3Bb"
+    assert (
+        endpoint.last_request.url
+        == f"{HOST}/x?{urlencode({'paths': 'a;b', 'version': CLIENT_VERSION})}"
+    )
+
+
+def test_get_version_param_wins(session: Session, requests_mock: Any) -> None:
+    endpoint = requests_mock.get(f"{HOST}/x", json={})
+    session.get("x", params={"version": "spoofed"})
+    assert query_of(endpoint.last_request) == {"version": [CLIENT_VERSION]}
 
 
 def test_get_default_timeout(session: Session, requests_mock: Any) -> None:

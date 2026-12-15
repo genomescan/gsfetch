@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 
+from gsfetch.helpers.constants import ALL_PROJECTS_API, CLIENT_VERSION, LIST_FILES_URL
 from gsfetch.listing import (
     DirNode,
     build_tree,
@@ -15,8 +16,18 @@ from gsfetch.session import Session
 
 from .conftest import HOST, PROJECT, file_entry, query_of
 
-PROJECTS_URL = f"{HOST}/public_api/projects"
-LIST_URL = f"{HOST}/public_api/downloads/list/{PROJECT}"
+PROJECTS_URL = f"{HOST}/{ALL_PROJECTS_API}"
+LIST_URL = f"{HOST}/{LIST_FILES_URL}"
+
+
+def listing_query(paths: str, recursive: str = "true") -> dict[str, list[str]]:
+    return {
+        "paths": [paths],
+        "recursive": [recursive],
+        "projectcode": [PROJECT],
+        "version": [CLIENT_VERSION],
+    }
+
 
 FILES = [
     file_entry(f"{PROJECT}/b.txt", md5="md5b"),
@@ -88,10 +99,10 @@ def test_get_listing_recursive(
     requests_mock: Any,
     read_output: Callable[[], str],
 ) -> None:
-    endpoint = requests_mock.get(f"{LIST_URL}/true", json={"data": FILES})
+    endpoint = requests_mock.get(LIST_URL, json={"data": FILES})
     user_input.list_dir = "."
     get_listing(user_input, session)
-    assert query_of(endpoint.last_request) == {"paths": [PROJECT]}
+    assert query_of(endpoint.last_request) == listing_query(PROJECT)
     assert read_output() == FULL_TREE
 
 
@@ -101,21 +112,21 @@ def test_get_listing_non_recursive(
     requests_mock: Any,
     read_output: Callable[[], str],
 ) -> None:
-    endpoint = requests_mock.get(f"{LIST_URL}/false", json={"data": FILES})
+    endpoint = requests_mock.get(LIST_URL, json={"data": FILES})
     user_input.recursive = False
     user_input.list_dir = "."
     get_listing(user_input, session)
-    assert endpoint.call_count == 1
+    assert query_of(endpoint.last_request) == listing_query(PROJECT, "false")
     assert read_output() == DEPTH_ONE_TREE
 
 
 def test_get_listing_subdirectory(
     session: Session, user_input: UserInput, requests_mock: Any
 ) -> None:
-    endpoint = requests_mock.get(f"{LIST_URL}/true", json={"data": []})
+    endpoint = requests_mock.get(LIST_URL, json={"data": []})
     user_input.list_dir = "dir/sub"
     get_listing(user_input, session)
-    assert query_of(endpoint.last_request) == {"paths": [f"{PROJECT}/dir/sub"]}
+    assert query_of(endpoint.last_request) == listing_query(f"{PROJECT}/dir/sub")
 
 
 def test_get_listing_md5(
@@ -124,7 +135,7 @@ def test_get_listing_md5(
     requests_mock: Any,
     read_output: Callable[[], str],
 ) -> None:
-    requests_mock.get(f"{LIST_URL}/true", json={"data": FILES})
+    requests_mock.get(LIST_URL, json={"data": FILES})
     user_input.list_dir = "."
     user_input.show_md5 = True
     get_listing(user_input, session)
@@ -142,7 +153,7 @@ def test_get_listing_empty(
     requests_mock: Any,
     read_output: Callable[[], str],
 ) -> None:
-    requests_mock.get(f"{LIST_URL}/true", json={"data": []})
+    requests_mock.get(LIST_URL, json={"data": []})
     user_input.list_dir = "."
     get_listing(user_input, session)
     assert read_output() == ""
@@ -154,7 +165,7 @@ def test_get_listing_invalid_json(
     requests_mock: Any,
     read_output: Callable[[], str],
 ) -> None:
-    requests_mock.get(f"{LIST_URL}/true", text="<html>oops</html>")
+    requests_mock.get(LIST_URL, text="<html>oops</html>")
     user_input.list_dir = "."
     with pytest.raises(SystemExit) as exc:
         get_listing(user_input, session)

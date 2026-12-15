@@ -10,9 +10,15 @@ import pytest
 import gsfetch
 from gsfetch import cli, downloading
 from gsfetch.helpers import credentials
+from gsfetch.helpers.constants import (
+    ALL_PROJECTS_API,
+    CLIENT_VERSION,
+    DOWNLOAD_URL,
+    LIST_FILES_URL,
+)
 from gsfetch.options import UserInput
 
-from .conftest import HOST, PROJECT, TOKEN_URL, InlineProcess, file_entry
+from .conftest import HOST, PROJECT, TOKEN_URL, InlineProcess, file_entry, query_of
 
 SetArgv = Callable[..., None]
 
@@ -229,7 +235,7 @@ def test_end_to_end_list_projects(
     read_output: Callable[[], str],
 ) -> None:
     requests_mock.post(TOKEN_URL, json={"access_token": "tok", "expires_in": 3600})
-    requests_mock.get(f"{HOST}/public_api/projects", json={"response": [PROJECT]})
+    requests_mock.get(f"{HOST}/{ALL_PROJECTS_API}", json={"response": [PROJECT]})
     set_argv("list")
     cli.main()
     assert read_output() == f"[requesting projects]\n{PROJECT}\n"
@@ -242,14 +248,20 @@ def test_end_to_end_list_project(
     requests_mock: Any,
     read_output: Callable[[], str],
 ) -> None:
-    requests_mock.get(
-        f"{HOST}/public_api/downloads/list/{PROJECT}/true",
+    endpoint = requests_mock.get(
+        f"{HOST}/{LIST_FILES_URL}",
         json={
             "data": [file_entry(f"{PROJECT}/a.txt"), file_entry(f"{PROJECT}/dir/b.txt")]
         },
     )
     set_argv("list", PROJECT)
     cli.main()
+    assert query_of(endpoint.last_request) == {
+        "paths": [PROJECT],
+        "recursive": ["true"],
+        "projectcode": [PROJECT],
+        "version": [CLIENT_VERSION],
+    }
     assert read_output() == (
         f"{PROJECT}\n"
         "├── dir\n"
@@ -269,12 +281,26 @@ def test_end_to_end_download(
 ) -> None:
     monkeypatch.setattr(downloading, "Process", InlineProcess)
     monkeypatch.setattr(downloading, "Queue", queue.Queue)
-    requests_mock.get(
-        f"{HOST}/public_api/downloads/list/{PROJECT}/true",
+    list_endpoint = requests_mock.get(
+        f"{HOST}/{LIST_FILES_URL}",
         json={"data": [file_entry(f"{PROJECT}/dir/b.txt", byte_size=12)]},
     )
-    requests_mock.get(f"{HOST}/public_api/downloads/{PROJECT}", content=b"hello world!")
+    download_endpoint = requests_mock.get(
+        f"{HOST}/{DOWNLOAD_URL}", content=b"hello world!"
+    )
     set_argv("download", PROJECT, "dir", "-o", "out", "-t", "1")
     cli.main()
     assert (tmp_path / "out" / "dir" / "b.txt").read_bytes() == b"hello world!"
-    assert "Downloading complete. 1/1 succeeded. 0 have failed" in read_output()
+    assert "1/1 succeeded. 0 have failed" in read_output()
+    assert query_of(list_endpoint.last_request) == {
+        "paths": [f"{PROJECT}/dir"],
+        "recursive": ["true"],
+        "projectcode": [PROJECT],
+        "version": [CLIENT_VERSION],
+    }
+    assert query_of(download_endpoint.last_request) == {
+        "project": [PROJECT],
+        "file": [f"{PROJECT}/dir/b.txt"],
+        "projectcode": [PROJECT],
+        "version": [CLIENT_VERSION],
+    }
