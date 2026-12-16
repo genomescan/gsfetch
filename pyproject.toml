@@ -1,25 +1,27 @@
 [build-system]
-requires = ["build", "setuptools>=42", "wheel>=0.36.2"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "gsfetch"
-version = "0.3.0"
-description = "Download manager for genomscan portal"
+dynamic = ["version"]
+description = "Download manager for the GenomeScan portal"
 authors = [
     {name = "b.vanwersch", email = "b.vanwersch@genomescan.nl"},
-    {name = "g.vela", email = "gonzalov2000@gmail.com"}
+    {name = "g.vela", email = "gonzalov2000@gmail.com"},
 ]
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
 ]
-license-files = ["LICENSE"]
-
 dependencies = [
-    "requests==2.32.4",
-    "terminalcolorpy; python_version >= '3.10'"
+    "requests>=2.32.4,<3",
+    "terminalcolorpy>=1.0.0,<2",
 ]
 
 [project.urls]
@@ -27,11 +29,22 @@ Homepage = "https://github.com/genomescan/gsfetch"
 Issues = "https://github.com/genomescan/gsfetch/issues"
 
 [project.scripts]
-gsfetch = "main:main"
+gsfetch = "gsfetch.cli:run"
 
-[tool.setuptools]
-include-package-data = false
+[dependency-groups]
+dev = [
+    "pytest",
+    "requests-mock",
+    "ruff",
+    "pyright",
+    "pyinstaller",
+]
 
 [tool.setuptools.packages.find]
-include = ["src*", "main.py"]
-exclude = ["tests*"]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {attr = "gsfetch.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
